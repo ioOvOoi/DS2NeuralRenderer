@@ -1,12 +1,13 @@
 #pragma once
+#include <algorithm>
 struct Controls {
   static constexpr auto path = L".\\NeuralRenderer.ini";
   static int read(const wchar_t *key, int initial, int maximum) {
     auto n = GetPrivateProfileIntW(L"Look", key, initial, path);
     return n <= unsigned(maximum) ? int(n) : initial;
   }
-  int model = read(L"Model", 1, 3), detail = read(L"Detail", 100, 100),
-      color = read(L"Color", 75, 100);
+  int model = read(L"Model", 1, 3), detail = read(L"Detail", 150, 150),
+      color = read(L"Color", 0, 100);
   bool disabled = false, changed = true;
   unsigned previous = 0;
   void poll() {
@@ -36,11 +37,11 @@ struct Controls {
     if (edge & 2)
       value = value >= 5 ? value - 5 : 0;
     if (edge & 4)
-      value = value <= 95 ? value + 5 : 100;
+      value = (std::min)(value + 5, &value == &color ? 100 : 150);
     if (edge & 16) {
       model = 1;
-      detail = 100;
-      color = 75;
+      detail = 150;
+      color = 0;
       disabled = false;
     }
     wchar_t settings[96];
