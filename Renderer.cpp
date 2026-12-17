@@ -32,6 +32,7 @@ void logLine(const char *fmt, ...) {
 }
 
 // 只识别实际提交过超分命令列表的队列。首次提交原样放行。
+#include "Controls.h"
 #include "Inference.h"
 Inference* network=nullptr;
 void STDMETHODCALLTYPE onExecute(Queue *queue, UINT count,
@@ -93,11 +94,9 @@ void ProcessFrame(void *commands, void *input, unsigned width, unsigned height,
   if(!q || state!=12 || list->GetType()!=D3D12_COMMAND_LIST_TYPE_DIRECT) return;
   auto d=color->GetDesc();
   if(d.Width!=width || d.Height!=height || d.Format!=DXGI_FORMAT_R16G16B16A16_FLOAT) return;
-  static bool disabled=false, pressed=false, failed=false;
-  bool down=GetAsyncKeyState(VK_F6)&0x8000;
-  if(down && !pressed) {disabled=!disabled;logLine("F6 enabled=%d",!disabled);}
-  pressed=down;
-  if(disabled || failed || frames<30) return;
+  static bool failed=false;
+  controls.poll();
+  if(controls.disabled || failed || frames<30) return;
   if(!network) {
     network=new Inference;
     failed=!network->init(device.Get(),q);

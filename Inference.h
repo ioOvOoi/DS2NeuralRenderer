@@ -3,6 +3,7 @@
 // 仅用于 DS2LE 的单条 DIRECT 列表。分开提交编码和解码，让 HIP 在两者之间排队。
 struct Inference {
   LmxxfNrApi api{};
+  void (*selectModel)(unsigned)=nullptr;
   void *ctx = nullptr;
   ComPtr<ID3D12CommandAllocator> allocator;
   ComPtr<ID3D12Fence> fence;
@@ -22,10 +23,12 @@ struct Inference {
     auto module = LoadLibraryW(L"LmxxfNrRuntime.dll");
     auto get = reinterpret_cast<decltype(&LmxxfNrGetApi)>(
         GetProcAddress(module, "LmxxfNrGetApi"));
-    if (!get) {
+    selectModel=reinterpret_cast<decltype(selectModel)>(GetProcAddress(module,"SelectModel"));
+    if (!get || !selectModel) {
       logLine("runtime unavailable %u", GetLastError());
       return false;
     }
+    selectModel(controls.model);
     api.struct_size = sizeof api;
     if (!ok(get(LMXXF_NR_ABI_VERSION, &api), "ABI"))
       return false;
@@ -64,11 +67,20 @@ struct Inference {
     f.color_width = width;
     f.color_height = height;
     f.color_state = read;
-    f.transfer_strength = f.color_strength = f.model_scale = f.pre_exposure =
-        f.exposure_scale = 1.f;
+    f.flags=LMXXF_NR_FRAME_FLAG_STRENGTH;
+    f.transfer_strength=controls.detail/100.f;
+    f.color_strength=controls.color/100.f;
+    f.model_scale=f.pre_exposure=f.exposure_scale=1.f;
+    if(controls.changed) selectModel(controls.model);
     LmxxfNrJob job{sizeof job};
     if (!ok(api.PrepareFrame(ctx, &f, &job), "PrepareFrame"))
       return false;
+    if(controls.changed) {
+      char status[2048]{};
+      api.GetStatus(ctx,status,sizeof status);
+      logLine("model=%d detail=%d color=%d %s",controls.model,controls.detail,controls.color,status);
+      controls.changed=false;
+    }
     auto *output = static_cast<Resource *>(job.private_output);
     if (!output || output->GetDesc().Format != color->GetDesc().Format ||
         !ok(api.RecordInputs(ctx, job.handle, list), "RecordInputs")) {
